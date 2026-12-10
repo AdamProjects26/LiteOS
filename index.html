@@ -101,7 +101,7 @@
       <div>
         <div class="badge">WEB DEMO / TEST ENVIRONMENT</div>
         <h1>LiteOS 1.0</h1>
-        <div class="sub">Test LiteOS features in your browser: shell commands, app manager, LiteCode (.lite), calculator, notes, games, and more.</div>
+        <div class="sub">Test LiteOS features in your browser: shell commands, calculator, notes, and games. Notes/saves are stored on this device. LiteCode, Serial, and Web Hosting are PC-only (install LiteOS on PC).</div>
       </div>
       <div class="small" style="max-width:340px;">
         This is a browser simulation of LiteOS (so you can test everything without installing Python). The real desktop version is <span class="cyan">lite.py</span>.
@@ -132,14 +132,33 @@
     const cmdInput = document.getElementById('cmd');
     const promptEl = document.getElementById('prompt');
 
+    const STORAGE_KEY = 'liteos_web_demo_v1';
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch { return null; }
+    }
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          apps: state.apps,
+          notes: state.notes,
+          fs: state.fs,
+          cwd: state.cwd
+        }));
+      } catch {}
+    }
+    const saved = loadSaved();
     const state = {
       user: 'admin',
       host: 'liteos',
       version: '1.0',
-      cwd: ['home', 'admin'],
-      fs: {}, // path -> {type:'dir'|'file', content?:string}
-      apps: {}, // name -> true
-      notes: [],
+      cwd: (saved && Array.isArray(saved.cwd) && saved.cwd.length) ? saved.cwd : ['home', 'admin'],
+      fs: (saved && saved.fs && typeof saved.fs === 'object') ? saved.fs : {}, // path -> {type:'dir'|'file', content?:string}
+      apps: (saved && saved.apps && typeof saved.apps === 'object') ? saved.apps : {}, // name -> true
+      notes: (saved && Array.isArray(saved.notes)) ? saved.notes : [],
       game: null, // {secret, tries}
       serialOpen: false,
     };
@@ -205,8 +224,9 @@
 
     function boot() {
       ensureDir(['home']); ensureDir(['home','admin']); ensureDir(['home','admin','os']);
-      setNode(['home','admin','readme.txt'], {type:'file', content:'Welcome to LiteOS 1.0 Web Demo! Type "help" to see commands.'});
-      // default litecode sample (available after install too)
+      if (!getNode(['home','admin','readme.txt'])) {
+        setNode(['home','admin','readme.txt'], {type:'file', content:'Welcome to LiteOS 1.0 Web Demo! Type "help" to see commands.'});
+      }
       ensureDir(['home','admin','os','app']);
       printLine(`<span class="cyan">  _      _ _        ____   ____  </span>`);
       printLine(`<span class="cyan"> | |    (_) |_ ___ / __ \\ / ___| </span>`);
@@ -217,8 +237,10 @@
       print('[  OK  ] Starting LiteOS Web Demo...', 'green');
       print('[  OK  ] Version: 1.0', 'green');
       print('[  OK  ] Browser terminal ready', 'green');
+      print('[  OK  ] Local save: enabled (this device/browser)', 'green');
       print('');
-      print('Welcome to LiteOS 1.0 (web demo). Type "help" to test all features.', 'cyan');
+      print('Welcome to LiteOS 1.0 (web demo). Type "help" to see commands.', 'cyan');
+      print('Browser apps: calc, notes, games. PC-only: litecode, serial, web-hosting.', 'muted');
       print('');
       updatePrompt();
     }
@@ -262,28 +284,22 @@
     }
 
     function installApp(name) {
-      const available = ['web-hosting','games','calc','notes','litecode','serial'];
+      const available = ['games','calc','notes','litecode','serial','web-hosting'];
       name = (name||'').toLowerCase().trim();
       if (!available.includes(name)) {
         print("Unknown app. Available: " + available.join(', '), 'red');
         return;
       }
+      const pcOnly = ['litecode','serial','web-hosting'];
+      if (pcOnly.includes(name)) {
+        print(name + ' is PC only. Install LiteOS on PC to use this feature.', 'yellow');
+        print('Browser-usable apps: games, calc, notes', 'muted');
+        return;
+      }
       state.apps[name] = true;
       ensureDir(['home','admin','os','app',name]);
       ensureDir(['home','admin','os','app',name,'files']);
-      if (name === 'litecode') {
-        setNode(['home','admin','os','app','litecode','files','hello.lite'], {type:'file', content:'print "Hello from LiteCode!"\nprint "LiteOS 1.0 web demo"\n'});
-        print('[  OK  ] Installed app: litecode', 'green');
-        print('LiteCode (.lite). Try: litecode hello.lite');
-      } else if (name === 'serial') {
-        print('[  OK  ] Installed app: serial', 'green');
-        print('Serial app installed. Run "serial" to open the demo UI.');
-      } else if (name === 'web-hosting') {
-        ensureDir(['home','admin','os','app','web-hosting','1']);
-        setNode(['home','admin','os','app','web-hosting','1','index.html'], {type:'file', content:'<h1>My LiteOS Website</h1><p>Web hosting is working!</p>'});
-        print('[  OK  ] Installed app: web-hosting', 'green');
-        print('Try: /host 8000 1  (simulated in web demo)');
-      } else if (name === 'calc') {
+      if (name === 'calc') {
         print('[  OK  ] Installed app: calc', 'green');
         print('Try: calc 2 + 2');
       } else if (name === 'notes') {
@@ -293,6 +309,7 @@
         print('[  OK  ] Installed app: games', 'green');
         print('Try: games');
       }
+      saveState();
     }
 
     function runLiteCode(filename) {
@@ -340,7 +357,8 @@
       if (!state.apps['notes']) { print("notes: install with 'app install notes'", 'red'); return; }
       if (text) {
         state.notes.push(text);
-        print('Note saved.', 'green');
+        saveState();
+        print('Note saved. (saved on this device)', 'green');
       } else {
         if (!state.notes.length) print('No notes yet. Use: notes <text>');
         else print(state.notes.join('\n'));
@@ -348,13 +366,7 @@
     }
 
     function openSerialDemo() {
-      if (!state.apps['serial']) { print("serial: install with 'app install serial'", 'red'); return; }
-      printLine('<span class="cyan">[Serial Demo UI]</span>');
-      print('COM Port: COM3   Baud: 9600   Status: (simulated)');
-      print('Actions: type "serial send <text>" or "serial read"');
-      print('Example: serial send hello');
-      print('Note: Real desktop version uses pygame UI + pyserial.', 'muted');
-      state.serialOpen = true;
+      print('Serial is PC only. Install LiteOS on PC to use this feature.', 'yellow');
     }
 
     function execute(raw) {
@@ -378,15 +390,15 @@
         print('whoami            - show user');
         print('clear             - clear terminal');
         print('neofetch          - system info');
-        print('app install <name>- install app (web-hosting,games,calc,notes,litecode,serial)');
+        print('app install <name>- install app (games, calc, notes)');
         print('app list          - list apps');
         print('app delete <name> - delete app');
-        print('litecode <file>   - run .lite file (after install)');
-        print('calc <expr>       - calculator (after install)');
-        print('notes [text]      - notes (after install)');
-        print('games             - guess game (after install)');
-        print('serial            - serial demo (after install)');
-        print('/host <port> <n>  - web hosting demo (after install)');
+        print('calc <expr>       - calculator (works in browser)');
+        print('notes [text]      - notes (works in browser, saves on this device)');
+        print('games             - guess game (works in browser)');
+        print('litecode <file>   - PC only (install LiteOS on PC)');
+        print('serial            - PC only (install LiteOS on PC)');
+        print('/host <port> <n>  - PC only (install LiteOS on PC)');
       } else if (cmd === 'ls') {
         const names = listDir(state.cwd);
         if (!names.length) { print('(empty)', 'muted'); return; }
@@ -402,7 +414,7 @@
         const p = resolve(target);
         if (!exists(p)) print('cd: no such file or directory: ' + target, 'red');
         else if (!isDir(p)) print('cd: not a directory: ' + target, 'red');
-        else state.cwd = p;
+        else { state.cwd = p; saveState(); }
       } else if (cmd === 'mkdir') {
         if (!args) { print('mkdir: missing operand', 'red'); return; }
         const p = resolve(args);
@@ -410,11 +422,13 @@
         if (!isDir(parent)) { print('mkdir: parent directory not found', 'red'); return; }
         if (exists(p)) { print('mkdir: already exists: ' + args, 'red'); return; }
         ensureDir(p);
+        saveState();
         print('created directory ' + args);
       } else if (cmd === 'touch') {
         if (!args) { print('touch: missing file operand', 'red'); return; }
         const p = resolve(args);
         if (!exists(p)) setNode(p, {type:'file', content:''});
+        saveState();
         print('touched ' + args);
       } else if (cmd === 'cat') {
         if (!args) { print('cat: missing file operand', 'red'); return; }
@@ -436,9 +450,11 @@
           for (const k of children) delete state.fs[k];
           delete state.fs[key];
           if (pathKey(state.cwd).startsWith(key)) state.cwd = ['home','admin'];
+          saveState();
           print('removed ' + target);
         } else {
           delete state.fs[key];
+          saveState();
           print('removed ' + target);
         }
       } else if (cmd === 'echo') {
@@ -465,18 +481,19 @@
         if (action === 'install') installApp(name);
         else if (action === 'list') {
           const names = Object.keys(state.apps).sort();
-          if (!names.length) print('No apps installed. Try: app install litecode');
+          if (!names.length) print('No apps installed. Try: app install games');
           else { names.forEach(n => print('[INSTALLED] ' + n, 'green')); print(names.length + ' app(s) installed.'); }
         } else if (action === 'delete') {
           const n = name.toLowerCase();
           if (!state.apps[n]) { print('App not installed: ' + n, 'red'); }
-          else { delete state.apps[n]; print('[  OK  ] Deleted app: ' + n, 'green'); }
+          else { delete state.apps[n]; saveState(); print('[  OK  ] Deleted app: ' + n, 'green'); }
         } else {
           print('Usage: app install <name> | app list | app delete <name>');
-          print('Available apps: web-hosting, games, calc, notes, litecode, serial');
+          print('Available apps (browser): games, calc, notes');
+          print('PC only (install LiteOS on PC): litecode, serial, web-hosting');
         }
       } else if (cmd === 'litecode') {
-        runLiteCode(args);
+        print('LiteCode is PC only. Install LiteOS on PC to use this feature.', 'yellow');
       } else if (cmd === 'calc') {
         runCalc(args);
       } else if (cmd === 'notes') {
@@ -486,26 +503,9 @@
         state.game = { secret: Math.floor(Math.random()*20)+1, tries: 0 };
         print('Guess the Number (1-20). Type your guess, or "back" to exit.', 'cyan');
       } else if (cmd === 'serial') {
-        if (args.toLowerCase().startsWith('send ')) {
-          if (!state.apps['serial']) { print("serial: install with 'app install serial'", 'red'); return; }
-          const msg = args.slice(5);
-          print('> ' + msg, 'green');
-          print('Sent (simulated).', 'muted');
-        } else if (args.toLowerCase() === 'read') {
-          if (!state.apps['serial']) { print("serial: install with 'app install serial'", 'red'); return; }
-          print('< (simulated) OK', 'cyan');
-        } else {
-          openSerialDemo();
-        }
-      } else if (cmd === '/host') {
-        if (!state.apps['web-hosting']) { print('Command unavailable: install web-hosting first.', 'red'); return; }
-        const a = args.split(/\s+/);
-        if (a.length !== 2) { print('Usage: /host <port> <project_number>', 'red'); return; }
-        print(`[  OK  ] Hosting project ${a[1]} on port ${a[0]} (simulated)`, 'green');
-        print('In the real LiteOS desktop app this starts a local web server.');
-      } else if (cmd === '/stopweb') {
-        if (!state.apps['web-hosting']) { print('Command unavailable: install web-hosting first.', 'red'); return; }
-        print('Stopped web server (simulated).', 'yellow');
+        print('Serial is PC only. Install LiteOS on PC to use this feature.', 'yellow');
+      } else if (cmd === '/host' || cmd === '/stopweb') {
+        print('Web hosting is PC only. Install LiteOS on PC to use this feature.', 'yellow');
       } else if (cmd === 'exit' || cmd === 'poweroff') {
         print('LiteOS web demo session ended. Refresh the page to reboot.', 'yellow');
       } else {
