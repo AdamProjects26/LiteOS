@@ -37,7 +37,7 @@
       display: inline-block; padding: 6px 10px; border: 1px solid #2a5; color: #9fffcf;
       background: rgba(0,255,136,0.07); border-radius: 999px; font-size: 12px;
     }
-    .grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)), var(--panel);
@@ -109,28 +109,6 @@
     </div>
 
     <div class="grid">
-      <div class="card quick">
-        <h2>Quick Tests</h2>
-        <div class="body">
-          <button onclick="runQuick('help')">help — show commands</button>
-          <button onclick="runQuick('ls')">ls — list files</button>
-          <button onclick="runQuick('app list')">app list — installed apps</button>
-          <button onclick="runQuick('app install litecode')">app install litecode</button>
-          <button onclick="runQuick('litecode hello.lite')">litecode hello.lite — run LiteCode</button>
-          <button onclick="runQuick('app install calc')">app install calc</button>
-          <button onclick="runQuick('calc 2 + 2 * 5')">calc 2 + 2 * 5</button>
-          <button onclick="runQuick('app install notes')">app install notes</button>
-          <button onclick="runQuick('notes Hello from LiteOS!')">notes — save a note</button>
-          <button onclick="runQuick('app install games')">app install games</button>
-          <button onclick="runQuick('games')">games — play</button>
-          <button onclick="runQuick('app install serial')">app install serial</button>
-          <button onclick="runQuick('serial')">serial — open serial demo</button>
-          <button onclick="runQuick('neofetch')">neofetch — system info</button>
-          <button onclick="runQuick('clear')">clear — clear terminal</button>
-          <div class="hint">Tip: you can also type commands yourself. Try <span class="cyan">mkdir test</span>, <span class="cyan">cd test</span>, <span class="cyan">touch hi.txt</span>, <span class="cyan">ls</span>.</div>
-        </div>
-      </div>
-
       <div class="card">
         <div class="terminal">
           <div class="term-top">
@@ -247,12 +225,6 @@
 
     function updatePrompt() {
       promptEl.textContent = `${state.user}@${state.host}:${promptPath()}$`;
-    }
-
-    function runQuick(cmd) {
-      cmdInput.value = cmd;
-      submitCmd();
-      cmdInput.focus();
     }
 
     function submitCmd() {
